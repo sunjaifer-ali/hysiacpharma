@@ -135,12 +135,20 @@ export function InvoiceEditor({ existing, quoteId }: { existing?: Invoice; quote
     return unitsOnHand(products, purchases, invoices, creditNotes, productId, exceptId, adjustments);
   }
 
+  function reservedOnThisBill(productId: string): number {
+    if (!existing || existing.status === "draft") return 0;
+    return existing.lines
+      .filter((l) => l.productId === productId)
+      .reduce((s, l) => s + l.qty + l.freeQty, 0);
+  }
+
   function roomFor(line: InvoiceLine, all: InvoiceLine[]): number {
     if (!line.productId) return 999999;
     const used = all
       .filter((l) => l.id !== line.id && l.productId === line.productId)
       .reduce((s, l) => s + l.qty + l.freeQty, 0);
-    return Math.max(0, onHand(line.productId) - used);
+    const available = Math.max(onHand(line.productId), reservedOnThisBill(line.productId));
+    return Math.max(0, available - used);
   }
 
   const preview: Invoice = useMemo(() => {

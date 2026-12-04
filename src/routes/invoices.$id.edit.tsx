@@ -25,6 +25,7 @@ function EditInvoicePage() {
     <AppShell wide>
       <div className="mb-5">
         <h1 className="font-display text-3xl">Edit {invoice.number}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Change the lines below, then choose Save changes. The invoice number stays the same.</p>
       </div>
       <InvoiceEditor key={invoice.id} existing={invoice} />
     </AppShell>

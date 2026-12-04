@@ -595,8 +595,12 @@ export const useBillingStore = create<BillingState>()(
               existing?.id,
               state.adjustments,
             );
-            if (v.qty > have + 0.0001) {
-              throw new Error(`${v.name}: only ${have} in stock (this bill needs ${v.qty}).`);
+            const already = existing
+              ? existing.lines.filter((l) => l.productId === productId).reduce((s, l) => s + l.qty + l.freeQty, 0)
+              : 0;
+            const allowed = Math.max(have, already);
+            if (v.qty > allowed + 0.0001) {
+              throw new Error(`${v.name}: only ${allowed} in stock (this bill needs ${v.qty}).`);
             }
           }
         }
