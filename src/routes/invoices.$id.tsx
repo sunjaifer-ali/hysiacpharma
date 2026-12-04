@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useChildMatches, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Copy, Printer, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -16,7 +16,13 @@ import { useBillingStore } from "@/lib/store";
 import type { BillCopy } from "@/lib/types";
 import { toast } from "sonner";
 
-export const Route = createFileRoute("/invoices/$id")({ component: InvoiceDetailPage });
+export const Route = createFileRoute("/invoices/$id")({ component: InvoiceRoute });
+
+function InvoiceRoute() {
+  const childMatches = useChildMatches();
+  if (childMatches.length > 0) return <Outlet />;
+  return <InvoiceDetailPage />;
+}
 
 function InvoiceDetailPage() {
   const { id } = Route.useParams();
