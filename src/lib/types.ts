@@ -61,6 +61,8 @@ export type CompanyProfile = {
   nextReturnNumber: number;
   creditNotePrefix: string;
   nextCreditNoteNumber: number;
+  purchaseReturnPrefix?: string;
+  nextPurchaseReturnNumber?: number;
   quotePrefix?: string;
   nextQuoteNumber?: number;
   receiptPrefix?: string;
@@ -507,6 +509,14 @@ export type RecycleEntry =
       subtitle: string;
       opening: OpeningDue;
       payments: LedgerPayment[];
+    }
+  | {
+      id: string;
+      kind: "purchase_return";
+      deletedAt: string;
+      title: string;
+      subtitle: string;
+      purchaseReturn: PurchaseReturn;
     };
 
 export type PurchaseOrderStatus = "draft" | "sent" | "closed" | "cancelled";
@@ -577,4 +587,38 @@ export type CreditNote = {
 export type CreditNoteDraft = Omit<CreditNote, "number" | "status" | "createdAt" | "updatedAt"> & {
   number?: string;
   status?: CreditNoteStatus;
+};
+
+export type PurchaseReturnStatus = "draft" | "issued" | "cancelled";
+
+export type PurchaseReturnReason = "returned" | "short" | "expired" | "damaged";
+
+export type PurchaseReturnLine = PurchaseLine & {
+  purchaseLineId: string;
+};
+
+export type PurchaseReturn = {
+  id: string;
+  number: string;
+  date: string;
+  status: PurchaseReturnStatus;
+  reason: PurchaseReturnReason;
+  purchaseId: string;
+  purchaseNumber: string;
+  purchaseDate: string;
+  billNo: string;
+  supplierId: string;
+  supplier: PartySnapshot;
+  company: CompanySnapshot;
+  placeOfSupply: string;
+  lines: PurchaseReturnLine[];
+  roundOff: number;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PurchaseReturnDraft = Omit<PurchaseReturn, "number" | "status" | "createdAt" | "updatedAt"> & {
+  number?: string;
+  status?: PurchaseReturnStatus;
 };

@@ -43,6 +43,8 @@ export const DEFAULT_COMPANY: CompanyProfile = {
   nextReturnNumber: 1,
   creditNotePrefix: "HY/CN/2627/",
   nextCreditNoteNumber: 1,
+  purchaseReturnPrefix: "HY/PR/2627/",
+  nextPurchaseReturnNumber: 1,
   salesman: "DIRECT",
   terms:
     "Goods once sold will not be taken back except under a credit note. Payment due within 15 days. Subject to Perinthalmanna jurisdiction. E & OE.",

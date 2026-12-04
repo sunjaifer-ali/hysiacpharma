@@ -16,6 +16,7 @@ function snapshot(): BooksSnapshot {
     invoices: s.invoices,
     purchases: s.purchases,
     purchaseOrders: s.purchaseOrders,
+    purchaseReturns: s.purchaseReturns ?? [],
     quotes: s.quotes,
     creditNotes: s.creditNotes,
     payments: s.payments,
@@ -34,6 +35,7 @@ function entryMark(books: BooksSnapshot): string {
     books.invoices,
     books.purchases,
     books.purchaseOrders,
+    books.purchaseReturns ?? [],
     books.quotes,
     books.creditNotes,
     books.payments,
@@ -53,7 +55,7 @@ function count(list: { length: number } | undefined): number {
 function hasWork(books: BooksSnapshot): boolean {
   return (
     count(books.invoices) + count(books.products) + count(books.parties) +
-    count(books.purchases) + count(books.purchaseOrders) + count(books.quotes) +
+    count(books.purchases) + count(books.purchaseOrders) + count(books.purchaseReturns) + count(books.quotes) +
     count(books.creditNotes) + count(books.payments) + count(books.adjustments) +
     count(books.openingDues) + count(books.expenses) + count(books.deposits) + count(books.bin) > 0
   );

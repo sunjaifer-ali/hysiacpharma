@@ -3,7 +3,7 @@ import { invoiceTotals, round2 } from "./gst";
 import type { DateRange } from "./registers";
 import { inRange, stockRegister } from "./registers";
 import { invoiceNetDue } from "./returns";
-import type { CreditNote, Expense, ExpenseCategory, Invoice, OpeningDue, Product, Purchase, StockAdjustment } from "./types";
+import type { CreditNote, Expense, ExpenseCategory, Invoice, OpeningDue, Product, Purchase, PurchaseReturn, StockAdjustment } from "./types";
 
 export type StatementLine = { label: string; amount: number; indent?: boolean; total?: boolean; section?: boolean };
 
@@ -17,6 +17,28 @@ function postedPurchases(purchases: Purchase[]) {
 
 function issuedNotes(notes: CreditNote[]) {
   return notes.filter((n) => n.status === "issued");
+}
+
+export function issuedPurchaseReturns(returns: PurchaseReturn[] = []) {
+  return returns.filter((item) => item.status === "issued");
+}
+
+export function purchaseSettlement(purchase: Purchase, returns: PurchaseReturn[] = [], asOn?: string) {
+  const grand = invoiceTotals(purchase).grand;
+  const paid = purchase.paidAmount || 0;
+  const returnValue = round2(
+    issuedPurchaseReturns(returns)
+      .filter((item) => item.purchaseId === purchase.id && (!asOn || item.date <= asOn))
+      .reduce((sum, item) => sum + invoiceTotals(item).grand, 0),
+  );
+  const net = round2(grand - paid - returnValue);
+  return {
+    grand,
+    paid,
+    returnValue,
+    outstanding: round2(Math.max(0, net)),
+    supplierCredit: round2(Math.max(0, -net)),
+  };
 }
 
 function dayBefore(iso: string): string {
@@ -65,6 +87,7 @@ export function profitAndLoss(
   range: DateRange,
   adjustments: StockAdjustment[] = [],
   expenses: Expense[] = [],
+  purchaseReturns: PurchaseReturn[] = [],
 ): ProfitAndLoss {
   const sales = round2(
     liveInvoices(invoices)
@@ -77,13 +100,18 @@ export function profitAndLoss(
       .reduce((s, n) => s + invoiceTotals(n).taxable, 0),
   );
   const netSales = round2(sales - salesReturns);
+  const purchaseReturnsAmt = round2(
+    issuedPurchaseReturns(purchaseReturns)
+      .filter((item) => inRange(item.date, range))
+      .reduce((sum, item) => sum + invoiceTotals(item).taxable, 0),
+  );
   const purchasesAmt = round2(
     postedPurchases(purchases)
       .filter((p) => inRange(p.date, range))
-      .reduce((s, p) => s + invoiceTotals(p).taxable, 0),
+      .reduce((s, p) => s + invoiceTotals(p).taxable, 0) - purchaseReturnsAmt,
   );
-  const opening = stockValue(stockRegister(products, purchases, invoices, creditNotes, dayBefore(range.from), undefined, adjustments));
-  const closing = stockValue(stockRegister(products, purchases, invoices, creditNotes, range.to, undefined, adjustments));
+  const opening = stockValue(stockRegister(products, purchases, invoices, creditNotes, dayBefore(range.from), undefined, adjustments, purchaseReturns));
+  const closing = stockValue(stockRegister(products, purchases, invoices, creditNotes, range.to, undefined, adjustments, purchaseReturns));
   const cogs = round2(opening + purchasesAmt - closing);
   const grossProfit = round2(netSales - cogs);
   const expenseRows = (Object.keys(EXPENSE_LABEL) as Exclude<ExpenseCategory, "gstpay">[])
@@ -106,7 +134,10 @@ export function profitAndLoss(
   const inputGst = round2(
     postedPurchases(purchases)
       .filter((p) => inRange(p.date, range))
-      .reduce((s, p) => s + invoiceTotals(p).tax, 0),
+      .reduce((s, p) => s + invoiceTotals(p).tax, 0) -
+      issuedPurchaseReturns(purchaseReturns)
+        .filter((item) => inRange(item.date, range))
+        .reduce((sum, item) => sum + invoiceTotals(item).tax, 0),
   );
 
   const lines: StatementLine[] = [
@@ -116,7 +147,8 @@ export function profitAndLoss(
     { label: "Net sales", amount: netSales, total: true },
     { label: "Cost of goods sold", amount: 0, section: true },
     { label: "Opening stock", amount: opening },
-    { label: "Add: Purchases", amount: purchasesAmt, indent: true },
+    { label: "Add: Purchases", amount: round2(purchasesAmt + purchaseReturnsAmt), indent: true },
+    { label: "Less: Purchase returns", amount: -purchaseReturnsAmt, indent: true },
     { label: "Less: Closing stock", amount: -closing, indent: true },
     { label: "Cost of goods sold", amount: cogs, total: true },
     { label: grossProfit >= 0 ? "Gross profit" : "Gross loss", amount: grossProfit, total: true },
@@ -172,8 +204,9 @@ export function balanceSheet(
   expenses: Expense[] = [],
   deposits: { date: string; amount: number; source?: string }[] = [],
   openings: { cash?: number; gst?: number } = {},
+  purchaseReturns: PurchaseReturn[] = [],
 ): BalanceSheet {
-  const inventory = stockValue(stockRegister(products, purchases, invoices, creditNotes, asOn, undefined, adjustments));
+  const inventory = stockValue(stockRegister(products, purchases, invoices, creditNotes, asOn, undefined, adjustments, purchaseReturns));
   const openCustomer = openingDues.filter((d) => d.kind === "customer" && d.date <= asOn);
   const openSupplier = openingDues.filter((d) => d.kind === "supplier" && d.date <= asOn);
   const debtors = round2(
@@ -200,7 +233,10 @@ export function balanceSheet(
   const inputGst = round2(
     postedPurchases(purchases)
       .filter((p) => p.date <= asOn)
-      .reduce((s, p) => s + invoiceTotals(p).tax, 0),
+      .reduce((s, p) => s + invoiceTotals(p).tax, 0) -
+      issuedPurchaseReturns(purchaseReturns)
+        .filter((item) => item.date <= asOn)
+        .reduce((sum, item) => sum + invoiceTotals(item).tax, 0),
   );
   const outputGst = round2(
     liveInvoices(invoices)
@@ -214,17 +250,19 @@ export function balanceSheet(
   const gstNet = round2((openings.gst || 0) + outputGst - inputGst - gstPaid);
   const gstPayable = Math.max(0, gstNet);
   const gstCredit = Math.max(0, -gstNet);
+  const settlements = postedPurchases(purchases)
+    .filter((p) => p.date <= asOn)
+    .map((p) => purchaseSettlement(p, purchaseReturns, asOn));
   const creditors = round2(
-    postedPurchases(purchases)
-      .filter((p) => p.date <= asOn)
-      .reduce((s, p) => s + Math.max(0, invoiceTotals(p).grand - (p.paidAmount || 0)), 0) +
+    settlements.reduce((s, row) => s + row.outstanding, 0) +
       openSupplier.reduce((s, d) => s + Math.max(0, d.amount - (d.paidAmount || 0)), 0),
   );
+  const supplierCredit = round2(settlements.reduce((s, row) => s + row.supplierCredit, 0));
 
-  const pnl = profitAndLoss(invoices, purchases, creditNotes, products, { from: fyStart, to: asOn }, adjustments, expenses);
+  const pnl = profitAndLoss(invoices, purchases, creditNotes, products, { from: fyStart, to: asOn }, adjustments, expenses, purchaseReturns);
   const profit = pnl.netProfit;
 
-  const totalAssets = round2(inventory + debtors + cash + gstCredit);
+  const totalAssets = round2(inventory + debtors + cash + gstCredit + supplierCredit);
   const capital = round2(totalAssets - creditors - gstPayable);
   const openingCapital = round2(capital - profit);
   const totalLiabilities = round2(openingCapital + profit + creditors + gstPayable);
@@ -247,6 +285,7 @@ export function balanceSheet(
       { label: "Sundry debtors", amount: debtors },
       { label: "Cash & bank", amount: cash },
       { label: "GST input credit", amount: gstCredit },
+      { label: "Supplier credit", amount: supplierCredit },
       { label: "Total assets", amount: totalAssets, total: true },
     ],
     liabilityLines: [
@@ -313,20 +352,24 @@ export function debtorsOutstanding(
     .sort((a, b) => b.days - a.days || a.party.localeCompare(b.party));
 }
 
-export function creditorsOutstanding(purchases: Purchase[], asOn: string, openingDues: OpeningDue[] = []): OutstandingRow[] {
+export function creditorsOutstanding(
+  purchases: Purchase[],
+  asOn: string,
+  openingDues: OpeningDue[] = [],
+  purchaseReturns: PurchaseReturn[] = [],
+): OutstandingRow[] {
   return postedPurchases(purchases)
     .filter((p) => p.date <= asOn)
     .map((p) => {
-      const amount = invoiceTotals(p).grand;
-      const due = round2(Math.max(0, amount - (p.paidAmount || 0)));
+      const settled = purchaseSettlement(p, purchaseReturns, asOn);
       const days = daysBetween(p.date, asOn);
       return {
         party: p.supplier.name,
         gstin: p.supplier.gstin || "0",
         voucher: p.billNo || p.number,
         date: p.date,
-        amount,
-        due,
+        amount: settled.grand,
+        due: settled.outstanding,
         days,
         bucket: bucket(days),
       };
@@ -334,6 +377,30 @@ export function creditorsOutstanding(purchases: Purchase[], asOn: string, openin
     .filter((r) => r.due > 0.009)
     .concat(openingRows(openingDues, "supplier", asOn))
     .sort((a, b) => b.days - a.days || a.party.localeCompare(b.party));
+}
+
+export function supplierCredits(
+  purchases: Purchase[],
+  purchaseReturns: PurchaseReturn[],
+  asOn: string,
+): OutstandingRow[] {
+  return postedPurchases(purchases)
+    .filter((p) => p.date <= asOn)
+    .map((p) => {
+      const settled = purchaseSettlement(p, purchaseReturns, asOn);
+      const returns = issuedPurchaseReturns(purchaseReturns).filter((item) => item.purchaseId === p.id && item.date <= asOn);
+      return {
+        party: p.supplier.name,
+        gstin: p.supplier.gstin || "0",
+        voucher: returns.map((item) => item.number).join(", ") || p.number,
+        date: returns.at(-1)?.date || p.date,
+        amount: settled.returnValue,
+        due: settled.supplierCredit,
+        days: daysBetween(p.date, asOn),
+        bucket: bucket(daysBetween(p.date, asOn)),
+      };
+    })
+    .filter((row) => row.due > 0.009);
 }
 
 function openingRows(rows: OpeningDue[], kind: OpeningDue["kind"], asOn: string): OutstandingRow[] {
@@ -458,10 +525,12 @@ export function gstComputation(
   range: DateRange,
   opening = 0,
   expenses: Expense[] = [],
+  purchaseReturns: PurchaseReturn[] = [],
 ) {
   const sales = liveInvoices(invoices).filter((i) => inRange(i.date, range));
   const buys = postedPurchases(purchases).filter((p) => inRange(p.date, range));
   const notes = issuedNotes(creditNotes).filter((n) => inRange(n.date, range));
+  const returns = issuedPurchaseReturns(purchaseReturns).filter((item) => inRange(item.date, range));
   const out = sales.reduce(
     (a, i) => {
       const t = invoiceTotals(i);
@@ -495,13 +564,29 @@ export function gstComputation(
     },
     { taxable: 0, cgst: 0, sgst: 0, igst: 0 },
   );
+  const returned = returns.reduce(
+    (a, item) => {
+      const t = invoiceTotals(item);
+      a.taxable += t.taxable;
+      a.cgst += t.cgst;
+      a.sgst += t.sgst;
+      a.igst += t.igst;
+      return a;
+    },
+    { taxable: 0, cgst: 0, sgst: 0, igst: 0 },
+  );
   const output = {
     taxable: round2(out.taxable - cn.taxable),
     cgst: round2(out.cgst - cn.cgst),
     sgst: round2(out.sgst - cn.sgst),
     igst: round2(out.igst - cn.igst),
   };
-  const input = { taxable: round2(inn.taxable), cgst: round2(inn.cgst), sgst: round2(inn.sgst), igst: round2(inn.igst) };
+  const input = {
+    taxable: round2(inn.taxable - returned.taxable),
+    cgst: round2(inn.cgst - returned.cgst),
+    sgst: round2(inn.sgst - returned.sgst),
+    igst: round2(inn.igst - returned.igst),
+  };
   const payable = {
     cgst: round2(output.cgst - input.cgst),
     sgst: round2(output.sgst - input.sgst),

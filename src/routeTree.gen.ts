@@ -21,6 +21,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PartiesRouteImport } from './routes/parties'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as ProductsRouteImport } from './routes/products'
+import { Route as PurchaseReturnsRouteImport } from './routes/purchase-returns'
 import { Route as PurchasesRouteImport } from './routes/purchases'
 import { Route as QuotesRouteImport } from './routes/quotes'
 import { Route as ReportsRouteImport } from './routes/reports'
@@ -35,6 +36,9 @@ import { Route as InvoicesIdRouteImport } from './routes/invoices.$id'
 import { Route as InvoicesNewRouteImport } from './routes/invoices.new'
 import { Route as PaymentsIndexRouteImport } from './routes/payments.index'
 import { Route as PaymentsIdRouteImport } from './routes/payments.$id'
+import { Route as PurchaseReturnsIndexRouteImport } from './routes/purchase-returns.index'
+import { Route as PurchaseReturnsIdRouteImport } from './routes/purchase-returns.$id'
+import { Route as PurchaseReturnsNewRouteImport } from './routes/purchase-returns.new'
 import { Route as PurchasesIndexRouteImport } from './routes/purchases.index'
 import { Route as PurchasesIdRouteImport } from './routes/purchases.$id'
 import { Route as PurchasesNewRouteImport } from './routes/purchases.new'
@@ -47,6 +51,7 @@ import { Route as ReturnsNewRouteImport } from './routes/returns.new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as CreditsIdEditRouteImport } from './routes/credits.$id.edit'
 import { Route as InvoicesIdEditRouteImport } from './routes/invoices.$id.edit'
+import { Route as PurchaseReturnsIdEditRouteImport } from './routes/purchase-returns.$id.edit'
 import { Route as PurchasesIdEditRouteImport } from './routes/purchases.$id.edit'
 import { Route as PurchasesOrdersIndexRouteImport } from './routes/purchases.orders.index'
 import { Route as PurchasesOrdersIdRouteImport } from './routes/purchases.orders.$id'
@@ -113,6 +118,11 @@ const PaymentsRoute = PaymentsRouteImport.update({
 const ProductsRoute = ProductsRouteImport.update({
   id: '/products',
   path: '/products',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchaseReturnsRoute = PurchaseReturnsRouteImport.update({
+  id: '/purchase-returns',
+  path: '/purchase-returns',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PurchasesRoute = PurchasesRouteImport.update({
@@ -185,6 +195,21 @@ const PaymentsIdRoute = PaymentsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => PaymentsRoute,
 } as any)
+const PurchaseReturnsIndexRoute = PurchaseReturnsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PurchaseReturnsRoute,
+} as any)
+const PurchaseReturnsIdRoute = PurchaseReturnsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => PurchaseReturnsRoute,
+} as any)
+const PurchaseReturnsNewRoute = PurchaseReturnsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => PurchaseReturnsRoute,
+} as any)
 const PurchasesIndexRoute = PurchasesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -245,6 +270,11 @@ const InvoicesIdEditRoute = InvoicesIdEditRouteImport.update({
   path: '/edit',
   getParentRoute: () => InvoicesIdRoute,
 } as any)
+const PurchaseReturnsIdEditRoute = PurchaseReturnsIdEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => PurchaseReturnsIdRoute,
+} as any)
 const PurchasesIdEditRoute = PurchasesIdEditRouteImport.update({
   id: '/edit',
   path: '/edit',
@@ -294,6 +324,7 @@ export interface FileRoutesByFullPath {
   '/parties': typeof PartiesRoute
   '/payments': typeof PaymentsRouteWithChildren
   '/products': typeof ProductsRoute
+  '/purchase-returns': typeof PurchaseReturnsRouteWithChildren
   '/purchases': typeof PurchasesRouteWithChildren
   '/quotes': typeof QuotesRouteWithChildren
   '/reports': typeof ReportsRoute
@@ -305,6 +336,8 @@ export interface FileRoutesByFullPath {
   '/invoices/$id': typeof InvoicesIdRouteWithChildren
   '/invoices/new': typeof InvoicesNewRoute
   '/payments/$id': typeof PaymentsIdRoute
+  '/purchase-returns/$id': typeof PurchaseReturnsIdRouteWithChildren
+  '/purchase-returns/new': typeof PurchaseReturnsNewRoute
   '/purchases/$id': typeof PurchasesIdRouteWithChildren
   '/purchases/new': typeof PurchasesNewRoute
   '/quotes/$id': typeof QuotesIdRouteWithChildren
@@ -314,12 +347,14 @@ export interface FileRoutesByFullPath {
   '/credits/': typeof CreditsIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
   '/payments/': typeof PaymentsIndexRoute
+  '/purchase-returns/': typeof PurchaseReturnsIndexRoute
   '/purchases/': typeof PurchasesIndexRoute
   '/quotes/': typeof QuotesIndexRoute
   '/returns/': typeof ReturnsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/credits/$id/edit': typeof CreditsIdEditRoute
   '/invoices/$id/edit': typeof InvoicesIdEditRoute
+  '/purchase-returns/$id/edit': typeof PurchaseReturnsIdEditRoute
   '/purchases/$id/edit': typeof PurchasesIdEditRoute
   '/purchases/orders/$id': typeof PurchasesOrdersIdRouteWithChildren
   '/purchases/orders/new': typeof PurchasesOrdersNewRoute
@@ -346,6 +381,8 @@ export interface FileRoutesByTo {
   '/invoices/$id': typeof InvoicesIdRouteWithChildren
   '/invoices/new': typeof InvoicesNewRoute
   '/payments/$id': typeof PaymentsIdRoute
+  '/purchase-returns/$id': typeof PurchaseReturnsIdRouteWithChildren
+  '/purchase-returns/new': typeof PurchaseReturnsNewRoute
   '/purchases/$id': typeof PurchasesIdRouteWithChildren
   '/purchases/new': typeof PurchasesNewRoute
   '/quotes/$id': typeof QuotesIdRouteWithChildren
@@ -355,12 +392,14 @@ export interface FileRoutesByTo {
   '/credits': typeof CreditsIndexRoute
   '/invoices': typeof InvoicesIndexRoute
   '/payments': typeof PaymentsIndexRoute
+  '/purchase-returns': typeof PurchaseReturnsIndexRoute
   '/purchases': typeof PurchasesIndexRoute
   '/quotes': typeof QuotesIndexRoute
   '/returns': typeof ReturnsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/credits/$id/edit': typeof CreditsIdEditRoute
   '/invoices/$id/edit': typeof InvoicesIdEditRoute
+  '/purchase-returns/$id/edit': typeof PurchaseReturnsIdEditRoute
   '/purchases/$id/edit': typeof PurchasesIdEditRoute
   '/purchases/orders/$id': typeof PurchasesOrdersIdRouteWithChildren
   '/purchases/orders/new': typeof PurchasesOrdersNewRoute
@@ -383,6 +422,7 @@ export interface FileRoutesById {
   '/parties': typeof PartiesRoute
   '/payments': typeof PaymentsRouteWithChildren
   '/products': typeof ProductsRoute
+  '/purchase-returns': typeof PurchaseReturnsRouteWithChildren
   '/purchases': typeof PurchasesRouteWithChildren
   '/quotes': typeof QuotesRouteWithChildren
   '/reports': typeof ReportsRoute
@@ -394,6 +434,8 @@ export interface FileRoutesById {
   '/invoices/$id': typeof InvoicesIdRouteWithChildren
   '/invoices/new': typeof InvoicesNewRoute
   '/payments/$id': typeof PaymentsIdRoute
+  '/purchase-returns/$id': typeof PurchaseReturnsIdRouteWithChildren
+  '/purchase-returns/new': typeof PurchaseReturnsNewRoute
   '/purchases/$id': typeof PurchasesIdRouteWithChildren
   '/purchases/new': typeof PurchasesNewRoute
   '/quotes/$id': typeof QuotesIdRouteWithChildren
@@ -403,12 +445,14 @@ export interface FileRoutesById {
   '/credits/': typeof CreditsIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
   '/payments/': typeof PaymentsIndexRoute
+  '/purchase-returns/': typeof PurchaseReturnsIndexRoute
   '/purchases/': typeof PurchasesIndexRoute
   '/quotes/': typeof QuotesIndexRoute
   '/returns/': typeof ReturnsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/credits/$id/edit': typeof CreditsIdEditRoute
   '/invoices/$id/edit': typeof InvoicesIdEditRoute
+  '/purchase-returns/$id/edit': typeof PurchaseReturnsIdEditRoute
   '/purchases/$id/edit': typeof PurchasesIdEditRoute
   '/purchases/orders/$id': typeof PurchasesOrdersIdRouteWithChildren
   '/purchases/orders/new': typeof PurchasesOrdersNewRoute
@@ -432,6 +476,7 @@ export interface FileRouteTypes {
     | '/parties'
     | '/payments'
     | '/products'
+    | '/purchase-returns'
     | '/purchases'
     | '/quotes'
     | '/reports'
@@ -443,6 +488,8 @@ export interface FileRouteTypes {
     | '/invoices/$id'
     | '/invoices/new'
     | '/payments/$id'
+    | '/purchase-returns/$id'
+    | '/purchase-returns/new'
     | '/purchases/$id'
     | '/purchases/new'
     | '/quotes/$id'
@@ -452,12 +499,14 @@ export interface FileRouteTypes {
     | '/credits/'
     | '/invoices/'
     | '/payments/'
+    | '/purchase-returns/'
     | '/purchases/'
     | '/quotes/'
     | '/returns/'
     | '/api/auth/$'
     | '/credits/$id/edit'
     | '/invoices/$id/edit'
+    | '/purchase-returns/$id/edit'
     | '/purchases/$id/edit'
     | '/purchases/orders/$id'
     | '/purchases/orders/new'
@@ -484,6 +533,8 @@ export interface FileRouteTypes {
     | '/invoices/$id'
     | '/invoices/new'
     | '/payments/$id'
+    | '/purchase-returns/$id'
+    | '/purchase-returns/new'
     | '/purchases/$id'
     | '/purchases/new'
     | '/quotes/$id'
@@ -493,12 +544,14 @@ export interface FileRouteTypes {
     | '/credits'
     | '/invoices'
     | '/payments'
+    | '/purchase-returns'
     | '/purchases'
     | '/quotes'
     | '/returns'
     | '/api/auth/$'
     | '/credits/$id/edit'
     | '/invoices/$id/edit'
+    | '/purchase-returns/$id/edit'
     | '/purchases/$id/edit'
     | '/purchases/orders/$id'
     | '/purchases/orders/new'
@@ -520,6 +573,7 @@ export interface FileRouteTypes {
     | '/parties'
     | '/payments'
     | '/products'
+    | '/purchase-returns'
     | '/purchases'
     | '/quotes'
     | '/reports'
@@ -531,6 +585,8 @@ export interface FileRouteTypes {
     | '/invoices/$id'
     | '/invoices/new'
     | '/payments/$id'
+    | '/purchase-returns/$id'
+    | '/purchase-returns/new'
     | '/purchases/$id'
     | '/purchases/new'
     | '/quotes/$id'
@@ -540,12 +596,14 @@ export interface FileRouteTypes {
     | '/credits/'
     | '/invoices/'
     | '/payments/'
+    | '/purchase-returns/'
     | '/purchases/'
     | '/quotes/'
     | '/returns/'
     | '/api/auth/$'
     | '/credits/$id/edit'
     | '/invoices/$id/edit'
+    | '/purchase-returns/$id/edit'
     | '/purchases/$id/edit'
     | '/purchases/orders/$id'
     | '/purchases/orders/new'
@@ -568,6 +626,7 @@ export interface RootRouteChildren {
   PartiesRoute: typeof PartiesRoute
   PaymentsRoute: typeof PaymentsRouteWithChildren
   ProductsRoute: typeof ProductsRoute
+  PurchaseReturnsRoute: typeof PurchaseReturnsRouteWithChildren
   PurchasesRoute: typeof PurchasesRouteWithChildren
   QuotesRoute: typeof QuotesRouteWithChildren
   ReportsRoute: typeof ReportsRoute
@@ -661,6 +720,13 @@ declare module '@tanstack/react-router' {
       path: '/products'
       fullPath: '/products'
       preLoaderRoute: typeof ProductsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchase-returns': {
+      id: '/purchase-returns'
+      path: '/purchase-returns'
+      fullPath: '/purchase-returns'
+      preLoaderRoute: typeof PurchaseReturnsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/purchases': {
@@ -761,6 +827,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PaymentsIdRouteImport
       parentRoute: typeof PaymentsRoute
     }
+    '/purchase-returns/': {
+      id: '/purchase-returns/'
+      path: '/'
+      fullPath: '/purchase-returns/'
+      preLoaderRoute: typeof PurchaseReturnsIndexRouteImport
+      parentRoute: typeof PurchaseReturnsRoute
+    }
+    '/purchase-returns/$id': {
+      id: '/purchase-returns/$id'
+      path: '/$id'
+      fullPath: '/purchase-returns/$id'
+      preLoaderRoute: typeof PurchaseReturnsIdRouteImport
+      parentRoute: typeof PurchaseReturnsRoute
+    }
+    '/purchase-returns/new': {
+      id: '/purchase-returns/new'
+      path: '/new'
+      fullPath: '/purchase-returns/new'
+      preLoaderRoute: typeof PurchaseReturnsNewRouteImport
+      parentRoute: typeof PurchaseReturnsRoute
+    }
     '/purchases/': {
       id: '/purchases/'
       path: '/'
@@ -844,6 +931,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invoices/$id/edit'
       preLoaderRoute: typeof InvoicesIdEditRouteImport
       parentRoute: typeof InvoicesIdRoute
+    }
+    '/purchase-returns/$id/edit': {
+      id: '/purchase-returns/$id/edit'
+      path: '/edit'
+      fullPath: '/purchase-returns/$id/edit'
+      preLoaderRoute: typeof PurchaseReturnsIdEditRouteImport
+      parentRoute: typeof PurchaseReturnsIdRoute
     }
     '/purchases/$id/edit': {
       id: '/purchases/$id/edit'
@@ -966,6 +1060,33 @@ const PaymentsRouteWithChildren = PaymentsRoute._addFileChildren(
   PaymentsRouteChildren,
 )
 
+interface PurchaseReturnsIdRouteChildren {
+  PurchaseReturnsIdEditRoute: typeof PurchaseReturnsIdEditRoute
+}
+
+const PurchaseReturnsIdRouteChildren: PurchaseReturnsIdRouteChildren = {
+  PurchaseReturnsIdEditRoute: PurchaseReturnsIdEditRoute,
+}
+
+const PurchaseReturnsIdRouteWithChildren =
+  PurchaseReturnsIdRoute._addFileChildren(PurchaseReturnsIdRouteChildren)
+
+interface PurchaseReturnsRouteChildren {
+  PurchaseReturnsIdRoute: typeof PurchaseReturnsIdRouteWithChildren
+  PurchaseReturnsNewRoute: typeof PurchaseReturnsNewRoute
+  PurchaseReturnsIndexRoute: typeof PurchaseReturnsIndexRoute
+}
+
+const PurchaseReturnsRouteChildren: PurchaseReturnsRouteChildren = {
+  PurchaseReturnsIdRoute: PurchaseReturnsIdRouteWithChildren,
+  PurchaseReturnsNewRoute: PurchaseReturnsNewRoute,
+  PurchaseReturnsIndexRoute: PurchaseReturnsIndexRoute,
+}
+
+const PurchaseReturnsRouteWithChildren = PurchaseReturnsRoute._addFileChildren(
+  PurchaseReturnsRouteChildren,
+)
+
 interface PurchasesIdRouteChildren {
   PurchasesIdEditRoute: typeof PurchasesIdEditRoute
 }
@@ -1078,6 +1199,7 @@ const rootRouteChildren: RootRouteChildren = {
   PartiesRoute: PartiesRoute,
   PaymentsRoute: PaymentsRouteWithChildren,
   ProductsRoute: ProductsRoute,
+  PurchaseReturnsRoute: PurchaseReturnsRouteWithChildren,
   PurchasesRoute: PurchasesRouteWithChildren,
   QuotesRoute: QuotesRouteWithChildren,
   ReportsRoute: ReportsRoute,

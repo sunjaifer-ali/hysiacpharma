@@ -7,6 +7,7 @@ import { calcLine, formatInvoiceNumber, invoiceTotals, isIntraState, isValidGsti
 import { normalizeProduct, priceListForChannel } from "./pricing";
 import { invoiceNetDue, remainingReturnable } from "./returns";
 import { unitsOnHand } from "./registers";
+import { isInsuranceLine } from "./insurance";
 import { applyPurchaseLots, assignItemFamilies, familyOf, sameLot, asLot } from "./lots";
 import {
   DEFAULT_COMPANY,
@@ -34,6 +35,9 @@ import type {
   PurchaseOrder,
   PurchaseOrderDraft,
   PurchaseOrderStatus,
+  PurchaseReturn,
+  PurchaseReturnDraft,
+  PurchaseReturnStatus,
   PurchaseStatus,
   Quote,
   QuoteDraft,
@@ -49,6 +53,7 @@ type BillingState = {
   invoices: Invoice[];
   purchases: Purchase[];
   purchaseOrders: PurchaseOrder[];
+  purchaseReturns: PurchaseReturn[];
   quotes: Quote[];
   creditNotes: CreditNote[];
   payments: LedgerPayment[];
@@ -73,6 +78,9 @@ type BillingState = {
   deletePayment: (id: string) => void;
   savePurchase: (draft: PurchaseDraft, as: "draft" | "posted") => Purchase;
   setPurchaseStatus: (id: string, status: PurchaseStatus) => void;
+  savePurchaseReturn: (draft: PurchaseReturnDraft, as: "draft" | "issued") => PurchaseReturn;
+  setPurchaseReturnStatus: (id: string, status: PurchaseReturnStatus) => void;
+  deletePurchaseReturn: (id: string) => void;
   savePurchaseOrder: (draft: PurchaseOrderDraft, as: "draft" | "sent") => PurchaseOrder;
   setPurchaseOrderStatus: (id: string, status: PurchaseOrderStatus) => void;
   deletePurchaseOrder: (id: string) => void;
@@ -108,6 +116,7 @@ type BillingState = {
     invoices: Invoice[];
     purchases: Purchase[];
     purchaseOrders: PurchaseOrder[];
+    purchaseReturns?: PurchaseReturn[];
     quotes?: Quote[];
     creditNotes: CreditNote[];
     payments?: LedgerPayment[];
@@ -338,6 +347,8 @@ function normalizeCompany(c: CompanyProfile): CompanyProfile {
     nextReturnNumber: c.nextReturnNumber ?? 1,
     creditNotePrefix: c.creditNotePrefix ?? "HY/CN/2627/",
     nextCreditNoteNumber: c.nextCreditNoteNumber ?? 1,
+    purchaseReturnPrefix: c.purchaseReturnPrefix ?? "HY/PR/2627/",
+    nextPurchaseReturnNumber: c.nextPurchaseReturnNumber ?? 1,
     quotePrefix: c.quotePrefix ?? "HY/QT/2627/",
     nextQuoteNumber: c.nextQuoteNumber ?? 1,
     receiptPrefix: c.receiptPrefix ?? "HY/RC/2627/",
@@ -369,6 +380,7 @@ type Persisted = Partial<BillingState> & {
   invoices?: Invoice[];
   purchases?: Purchase[];
   purchaseOrders?: PurchaseOrder[];
+  purchaseReturns?: PurchaseReturn[];
   quotes?: Quote[];
   creditNotes?: CreditNote[];
   payments?: LedgerPayment[];
@@ -385,6 +397,7 @@ export function normalizeBooks(data: Persisted): {
   invoices: Invoice[];
   purchases: Purchase[];
   purchaseOrders: PurchaseOrder[];
+  purchaseReturns: PurchaseReturn[];
   quotes: Quote[];
   creditNotes: CreditNote[];
   payments: LedgerPayment[];
@@ -440,6 +453,18 @@ export function normalizeBooks(data: Persisted): {
     return Number.isFinite(m) ? Math.max(n, m) : n;
   }, 0);
   if (maxQt >= (company.nextQuoteNumber ?? 1)) company.nextQuoteNumber = maxQt + 1;
+  const purchaseReturns = (Array.isArray(data.purchaseReturns) ? data.purchaseReturns : []).map((item) => ({
+    ...item,
+    reason: item.reason ?? "returned",
+    billNo: item.billNo ?? "",
+    notes: item.notes ?? "",
+    lines: item.lines ?? [],
+  }));
+  const maxPr = purchaseReturns.reduce((n, item) => {
+    const m = Number((item.number ?? "").split("/").pop());
+    return Number.isFinite(m) ? Math.max(n, m) : n;
+  }, 0);
+  if (maxPr >= (company.nextPurchaseReturnNumber ?? 1)) company.nextPurchaseReturnNumber = maxPr + 1;
   const numbered = assignPaymentNumbers(Array.isArray(data.payments) ? data.payments : [], company);
   return {
     company: numbered.company,
@@ -448,6 +473,7 @@ export function normalizeBooks(data: Persisted): {
     invoices,
     purchases,
     purchaseOrders,
+    purchaseReturns,
     quotes,
     creditNotes: Array.isArray(data.creditNotes)
       ? data.creditNotes.map((n) => ({ ...n, company: overlaySeller(n.company) }))
@@ -499,6 +525,19 @@ type BinDraft = {
   [K in RecycleEntry["kind"]]: Omit<Extract<RecycleEntry, { kind: K }>, "id" | "deletedAt">;
 }[RecycleEntry["kind"]];
 
+function returnedAgainstPurchase(
+  returns: PurchaseReturn[],
+  purchaseId: string,
+  purchaseLineId: string,
+  exceptId?: string,
+) {
+  return returns
+    .filter((item) => item.status === "issued" && item.purchaseId === purchaseId && item.id !== exceptId)
+    .flatMap((item) => item.lines)
+    .filter((line) => line.purchaseLineId === purchaseLineId)
+    .reduce((acc, line) => ({ qty: acc.qty + line.qty, freeQty: acc.freeQty + line.freeQty }), { qty: 0, freeQty: 0 });
+}
+
 function binItem(entry: BinDraft): RecycleEntry {
   return { ...entry, id: crypto.randomUUID(), deletedAt: new Date().toISOString() } as RecycleEntry;
 }
@@ -512,6 +551,7 @@ export const useBillingStore = create<BillingState>()(
       invoices: [],
       purchases: [],
       purchaseOrders: [],
+      purchaseReturns: [],
       quotes: [],
       creditNotes: [],
       payments: [],
@@ -597,6 +637,7 @@ export const useBillingStore = create<BillingState>()(
               productId,
               existing?.id,
               state.adjustments,
+              state.purchaseReturns,
             );
             const already = existing
               ? existing.lines.filter((l) => l.productId === productId).reduce((s, l) => s + l.qty + l.freeQty, 0)
@@ -815,6 +856,16 @@ export const useBillingStore = create<BillingState>()(
           products = resolved.products;
           lines = resolved.lines;
         }
+        if (existing) {
+          for (const item of state.purchaseReturns.filter((row) => row.status === "issued" && row.purchaseId === existing.id)) {
+            for (const returned of item.lines) {
+              const next = lines.find((line) => line.id === returned.purchaseLineId);
+              if (!next || returned.qty - next.qty > 0.0001 || returned.freeQty - next.freeQty > 0.0001) {
+                throw new Error(`Cannot reduce ${returned.name} below the quantity already returned. Cancel that purchase return first.`);
+              }
+            }
+          }
+        }
         const purchase: Purchase = {
           id: existing?.id ?? draft.id ?? crypto.randomUUID(),
           number: number || "DRAFT",
@@ -845,12 +896,138 @@ export const useBillingStore = create<BillingState>()(
         set({ purchases, products, company: { ...state.company, nextPurchaseNumber } });
         return purchase;
       },
-      setPurchaseStatus: (id, status) =>
+      setPurchaseStatus: (id, status) => {
+        const state = get();
+        if (status === "cancelled" && state.purchaseReturns.some((item) => item.status === "issued" && item.purchaseId === id)) {
+          throw new Error("Cancel the issued purchase returns against this bill before cancelling the purchase.");
+        }
         set({
-          purchases: get().purchases.map((p) =>
+          purchases: state.purchases.map((p) =>
             p.id === id ? { ...p, status, updatedAt: new Date().toISOString() } : p,
           ),
-        }),
+        });
+      },
+      savePurchaseReturn: (draft, as) => {
+        const state = get();
+        const purchase = state.purchases.find((item) => item.id === draft.purchaseId);
+        if (!purchase || purchase.status !== "posted") throw new Error("Select a posted purchase to return against.");
+        const existing = draft.id ? state.purchaseReturns.find((item) => item.id === draft.id) : undefined;
+        if (existing?.status === "cancelled") throw new Error("A cancelled purchase return cannot be edited. Undo the cancel first.");
+        const issuing = as === "issued";
+        let number = existing?.number ?? "";
+        let nextPurchaseReturnNumber = state.company.nextPurchaseReturnNumber ?? 1;
+        if (issuing && (!existing || existing.status === "draft" || number === "DRAFT")) {
+          number = formatInvoiceNumber(state.company.purchaseReturnPrefix ?? "HY/PR/2627/", nextPurchaseReturnNumber);
+          nextPurchaseReturnNumber += 1;
+        }
+        const filled = draft.lines.filter((line) => line.qty > 0 || line.freeQty > 0);
+        if (filled.length === 0) throw new Error("Enter a return quantity on at least one item.");
+        const intra = isIntraState(purchase.supplier.stateCode, draft.placeOfSupply || state.company.stateCode);
+        const lines = filled.map((line) => {
+          const source = purchase.lines.find((item) => item.id === line.purchaseLineId);
+          if (!source || isInsuranceLine(source)) throw new Error(`${line.name || "Item"} is not on this purchase.`);
+          const used = returnedAgainstPurchase(state.purchaseReturns, purchase.id, source.id, existing?.id);
+          if (line.qty - (source.qty - used.qty) > 0.0001 || line.freeQty - (source.freeQty - used.freeQty) > 0.0001) {
+            throw new Error(`Return qty for ${source.name} exceeds the quantity still on this purchase.`);
+          }
+          return { ...relinePurchase({ ...source, qty: line.qty, freeQty: line.freeQty }, intra), purchaseLineId: source.id };
+        });
+        if (issuing) {
+          const need = new Map<string, { name: string; qty: number }>();
+          for (const line of lines) {
+            if (!line.productId) continue;
+            const cur = need.get(line.productId) ?? { name: line.name, qty: 0 };
+            cur.qty += line.qty + line.freeQty;
+            need.set(line.productId, cur);
+          }
+          for (const [productId, value] of need) {
+            const have = unitsOnHand(
+              state.products,
+              state.purchases,
+              state.invoices,
+              state.creditNotes,
+              productId,
+              undefined,
+              state.adjustments,
+              state.purchaseReturns,
+              existing?.id,
+            );
+            if (value.qty > have + 0.0001) throw new Error(`${value.name}: only ${have} in stock (this return needs ${value.qty}).`);
+          }
+        }
+        const now = new Date().toISOString();
+        const entry: PurchaseReturn = {
+          id: existing?.id ?? draft.id ?? crypto.randomUUID(),
+          number: number || "DRAFT",
+          date: draft.date || todayISO(),
+          status: issuing ? "issued" : "draft",
+          reason: draft.reason || "returned",
+          purchaseId: purchase.id,
+          purchaseNumber: purchase.number,
+          purchaseDate: purchase.date,
+          billNo: purchase.billNo,
+          supplierId: purchase.supplierId,
+          supplier: purchase.supplier,
+          company: companySnap(state.company),
+          placeOfSupply: draft.placeOfSupply || purchase.placeOfSupply,
+          lines,
+          roundOff: draft.roundOff,
+          notes: draft.notes,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
+        set({
+          purchaseReturns: existing
+            ? state.purchaseReturns.map((item) => (item.id === entry.id ? entry : item))
+            : [entry, ...state.purchaseReturns],
+          company: { ...state.company, nextPurchaseReturnNumber },
+        });
+        return entry;
+      },
+      setPurchaseReturnStatus: (id, status) => {
+        const state = get();
+        const current = state.purchaseReturns.find((item) => item.id === id);
+        if (!current || current.status === status) return;
+        if (status === "issued") {
+          const purchase = state.purchases.find((item) => item.id === current.purchaseId);
+          if (!purchase || purchase.status !== "posted") throw new Error("The original purchase is not posted. Restore it before undoing this return.");
+          const need = new Map<string, { name: string; qty: number }>();
+          for (const line of current.lines) {
+            if (!line.productId) continue;
+            const cur = need.get(line.productId) ?? { name: line.name, qty: 0 };
+            cur.qty += line.qty + line.freeQty;
+            need.set(line.productId, cur);
+          }
+          for (const [productId, value] of need) {
+            const have = unitsOnHand(
+              state.products,
+              state.purchases,
+              state.invoices,
+              state.creditNotes,
+              productId,
+              undefined,
+              state.adjustments,
+              state.purchaseReturns,
+              current.id,
+            );
+            if (value.qty > have + 0.0001) throw new Error(`${value.name}: only ${have} in stock.`);
+          }
+        }
+        set({
+          purchaseReturns: state.purchaseReturns.map((item) =>
+            item.id === id ? { ...item, status, updatedAt: new Date().toISOString() } : item,
+          ),
+        });
+      },
+      deletePurchaseReturn: (id) => {
+        const state = get();
+        const entry = state.purchaseReturns.find((item) => item.id === id);
+        if (!entry) return;
+        set({
+          purchaseReturns: state.purchaseReturns.filter((item) => item.id !== id),
+          bin: [binItem({ kind: "purchase_return", title: entry.number, subtitle: entry.supplier.name, purchaseReturn: entry }), ...state.bin],
+        });
+      },
       savePurchaseOrder: (draft, as) => {
         const state = get();
         const supplier = state.parties.find((p) => p.id === draft.supplierId);
@@ -1151,6 +1328,9 @@ export const useBillingStore = create<BillingState>()(
         const state = get();
         const purchase = state.purchases.find((p) => p.id === id);
         if (!purchase) return;
+        if (state.purchaseReturns.some((item) => item.status === "issued" && item.purchaseId === id)) {
+          throw new Error("Cancel the issued purchase returns against this bill before deleting the purchase.");
+        }
         const payments = state.payments.filter((p) => p.kind === "payment" && p.voucherId === id);
         set({
           purchases: state.purchases.filter((p) => p.id !== id),
@@ -1169,7 +1349,7 @@ export const useBillingStore = create<BillingState>()(
         if (!product) throw new Error("Select a product.");
         const qty = round2(Math.max(0, input.qty));
         if (qty <= 0) throw new Error("Enter the quantity to remove.");
-        const have = unitsOnHand(state.products, state.purchases, state.invoices, state.creditNotes, product.id, undefined, state.adjustments);
+        const have = unitsOnHand(state.products, state.purchases, state.invoices, state.creditNotes, product.id, undefined, state.adjustments, state.purchaseReturns);
         if (qty > have + 0.0001) throw new Error(`Only ${have} in stock.`);
         const entry: StockAdjustment = {
           id: crypto.randomUUID(),
@@ -1416,6 +1596,13 @@ export const useBillingStore = create<BillingState>()(
           set({ bin, deposits: [entry.deposit, ...state.deposits.filter((item) => item.id !== entry.deposit.id)] });
           return;
         }
+        if (entry.kind === "purchase_return") {
+          set({
+            bin,
+            purchaseReturns: [entry.purchaseReturn, ...state.purchaseReturns.filter((item) => item.id !== entry.purchaseReturn.id)],
+          });
+          return;
+        }
         const pay = entry.payment;
         set({
           bin,
@@ -1464,12 +1651,14 @@ export const useBillingStore = create<BillingState>()(
             nextPurchaseOrderNumber: 1,
             nextReturnNumber: 1,
             nextCreditNoteNumber: 1,
+            nextPurchaseReturnNumber: 1,
           },
           products: [],
           parties: [],
           invoices: [],
           purchases: [],
           purchaseOrders: [],
+          purchaseReturns: [],
           quotes: [],
           creditNotes: [],
           payments: [],
@@ -1484,7 +1673,7 @@ export const useBillingStore = create<BillingState>()(
     }),
     {
       name: "hysiac-gst-billing",
-      version: 9,
+      version: 10,
       migrate: (persisted, from) => {
         const p = (persisted ?? {}) as Persisted;
         const company = normalizeCompany(p.company ?? DEFAULT_COMPANY);

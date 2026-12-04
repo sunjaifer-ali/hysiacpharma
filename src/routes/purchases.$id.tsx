@@ -9,7 +9,8 @@ import { StatusBadge, purchaseBadgeStatus } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/format";
 import { printPage } from "@/lib/print-page";
-import { invoiceTotals, round2 } from "@/lib/gst";
+import { purchaseSettlement } from "@/lib/accounts";
+import { invoiceTotals } from "@/lib/gst";
 import { useBillingStore } from "@/lib/store";
 import { toast } from "sonner";
 
@@ -19,6 +20,7 @@ function PurchaseDetailPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
   const purchase = useBillingStore((s) => s.purchases.find((i) => i.id === id));
+  const purchaseReturns = useBillingStore((s) => s.purchaseReturns ?? []);
   const setStatus = useBillingStore((s) => s.setPurchaseStatus);
   const savePurchase = useBillingStore((s) => s.savePurchase);
   const deletePurchase = useBillingStore((s) => s.deletePurchase);
@@ -43,7 +45,8 @@ function PurchaseDetailPage() {
   }
 
   const totals = invoiceTotals(purchase);
-  const due = round2(Math.max(0, totals.grand - (purchase.paidAmount || 0)));
+  const settled = purchaseSettlement(purchase, purchaseReturns);
+  const due = settled.outstanding;
 
   return (
     <AppShell>
@@ -63,7 +66,7 @@ function PurchaseDetailPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             {purchase.supplier.name}
             {purchase.billNo ? ` · Bill ${purchase.billNo}` : ""} · {formatINR(totals.grand)}
-            {purchase.status === "posted" ? ` · ${due > 0 ? `Due ${formatINR(due)}` : "Paid"}` : ""}
+            {purchase.status === "posted" ? ` · ${due > 0 ? `Due ${formatINR(due)}` : settled.supplierCredit > 0 ? `Supplier credit ${formatINR(settled.supplierCredit)}` : "Paid"}` : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -71,6 +74,11 @@ function PurchaseDetailPage() {
             <Printer className="size-4" />
             Print
           </Button>
+          {purchase.status === "posted" ? (
+            <Button asChild variant="outline">
+              <Link to="/purchase-returns/new" search={{ purchaseId: purchase.id }}>Return to supplier</Link>
+            </Button>
+          ) : null}
           {purchase.status === "draft" || purchase.status === "posted" ? (
             <>
               <Button
@@ -136,8 +144,12 @@ function PurchaseDetailPage() {
               description="A cancelled purchase stays in the list but is left out of the accounts. You can undo the cancel later."
               confirmLabel="Cancel purchase"
               onConfirm={() => {
-                setStatus(purchase.id, "cancelled");
-                toast.success("Purchase cancelled");
+                try {
+                  setStatus(purchase.id, "cancelled");
+                  toast.success("Purchase cancelled");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Could not cancel");
+                }
               }}
             />
           ) : null}
@@ -145,9 +157,13 @@ function PurchaseDetailPage() {
             title={`Delete ${purchase.number}?`}
             description="Moves this purchase to the recycle bin. Stock from it is hidden until you restore it."
             onConfirm={() => {
-              deletePurchase(purchase.id);
-              toast.success("Moved to the recycle bin");
-              void navigate({ to: "/purchases" });
+              try {
+                deletePurchase(purchase.id);
+                toast.success("Moved to the recycle bin");
+                void navigate({ to: "/purchases" });
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Could not delete");
+              }
             }}
           />
         </div>

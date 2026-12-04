@@ -47,6 +47,7 @@ const NAV = [
   { to: "/returns", label: "Returns", icon: Undo2, group: "Selling" },
   { to: "/credits", label: "Credit notes", icon: ScrollText, group: "Selling" },
   { to: "/purchases", label: "Purchases", icon: ClipboardList, group: "Buying" },
+  { to: "/purchase-returns", label: "Purchase returns", icon: Undo2, group: "Buying" },
   { to: "/payments", label: "Payments", icon: Wallet, group: "Buying" },
   { to: "/products", label: "Products", icon: Package, group: "Stock" },
   { to: "/parties", label: "Parties", icon: Users, group: "Stock" },

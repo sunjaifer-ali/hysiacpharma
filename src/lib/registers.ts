@@ -2,7 +2,7 @@ import { formatDateDMY } from "./format";
 import { GST_RATES, invoiceTotals, round2, stateName } from "./gst";
 import { restocksInventory } from "./returns";
 import { isInsuranceLine } from "./insurance";
-import type { CompanyProfile, CreditNote, Invoice, Product, Purchase, StockAdjustment } from "./types";
+import type { CompanyProfile, CreditNote, Invoice, Product, Purchase, PurchaseReturn, StockAdjustment } from "./types";
 
 export type DateRange = { from: string; to: string };
 
@@ -168,6 +168,7 @@ export type StockRow = {
   returned: number;
   openingQty: number;
   adjusted: number;
+  purchaseReturnQty: number;
   closing: number;
   pts: number;
   mrp: number;
@@ -186,6 +187,8 @@ export function stockRegister(
   asOf?: string,
   exceptInvoiceId?: string,
   adjustments: StockAdjustment[] = [],
+  purchaseReturns: PurchaseReturn[] = [],
+  exceptPurchaseReturnId?: string,
 ): StockRow[] {
   const map = new Map<string, StockRow>();
   for (const p of products) {
@@ -203,6 +206,7 @@ export function stockRegister(
       returned: 0,
       openingQty: 0,
       adjusted: 0,
+      purchaseReturnQty: 0,
       closing: 0,
       pts: p.pts,
       mrp: p.mrp,
@@ -231,6 +235,7 @@ export function stockRegister(
       returned: 0,
       openingQty: 0,
       adjusted: 0,
+      purchaseReturnQty: 0,
       closing: 0,
       pts: 0,
       mrp: 0,
@@ -293,16 +298,26 @@ export function stockRegister(
     const r = row(adj.productId, adj.name, "");
     r.adjusted += adj.qty;
   }
+  for (const ret of purchaseReturns) {
+    if (ret.status !== "issued") continue;
+    if (exceptPurchaseReturnId && ret.id === exceptPurchaseReturnId) continue;
+    if (asOf && ret.date > asOf) continue;
+    for (const line of ret.lines ?? []) {
+      if (isInsuranceLine(line)) continue;
+      const r = row(line.productId || line.name, line.name, line.hsn);
+      r.purchaseReturnQty += line.qty + line.freeQty;
+    }
+  }
 
   return [...map.values()]
     .map((r) => {
-      r.closing = r.purchaseQty + r.freeIn + r.openingQty - r.salesQty - r.freeOut + r.returned - r.adjusted;
+      r.closing = r.purchaseQty + r.freeIn + r.openingQty - r.salesQty - r.freeOut + r.returned - r.adjusted - r.purchaseReturnQty;
       r.unitCost = r.unitsIn > 0 ? round2(r.costIn / r.unitsIn) : r.pts;
       r.value = round2(Math.max(0, r.closing) * r.pts);
       r.costValue = round2(Math.max(0, r.closing) * r.unitCost);
       return r;
     })
-    .filter((r) => r.purchaseQty || r.freeIn || r.openingQty || r.salesQty || r.returned || r.adjusted || r.closing)
+    .filter((r) => r.purchaseQty || r.freeIn || r.openingQty || r.salesQty || r.returned || r.adjusted || r.purchaseReturnQty || r.closing)
     .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 }
 
@@ -314,11 +329,21 @@ export function unitsOnHand(
   productId: string,
   exceptInvoiceId?: string,
   adjustments: StockAdjustment[] = [],
+  purchaseReturns: PurchaseReturn[] = [],
+  exceptPurchaseReturnId?: string,
 ): number {
   if (!productId) return 0;
-  const row = stockRegister(products, purchases, invoices, creditNotes, undefined, exceptInvoiceId, adjustments).find(
-    (r) => r.productId === productId,
-  );
+  const row = stockRegister(
+    products,
+    purchases,
+    invoices,
+    creditNotes,
+    undefined,
+    exceptInvoiceId,
+    adjustments,
+    purchaseReturns,
+    exceptPurchaseReturnId,
+  ).find((r) => r.productId === productId);
   return Math.max(0, row?.closing ?? 0);
 }
 

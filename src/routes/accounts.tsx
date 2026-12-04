@@ -53,6 +53,7 @@ function AccountsPage() {
   const purchases = useBillingStore((s) => s.purchases);
   const products = useBillingStore((s) => s.products);
   const creditNotes = useBillingStore((s) => s.creditNotes);
+  const purchaseReturns = useBillingStore((s) => s.purchaseReturns ?? []);
   const adjustments = useBillingStore((s) => s.adjustments);
   const openingDues = useBillingStore((s) => s.openingDues);
   const expenses = useBillingStore((s) => s.expenses);
@@ -79,18 +80,18 @@ function AccountsPage() {
   const orient = ORIENT[tab];
 
   const pnl = useMemo(
-    () => profitAndLoss(safeInvoices, safePurchases, safeNotes, safeProducts, range, safeAdjustments, safeExpenses),
-    [safeInvoices, safePurchases, safeNotes, safeProducts, from, to, safeAdjustments, safeExpenses],
+    () => profitAndLoss(safeInvoices, safePurchases, safeNotes, safeProducts, range, safeAdjustments, safeExpenses, purchaseReturns),
+    [safeInvoices, safePurchases, safeNotes, safeProducts, from, to, safeAdjustments, safeExpenses, purchaseReturns],
   );
   const bs = useMemo(
-    () => balanceSheet(safeInvoices, safePurchases, safeNotes, safeProducts, to, `${fy.start}-04-01`, safeAdjustments, safeDues, safeExpenses, safeDeposits, { cash: company.cashOpening, gst: company.gstOpening }),
-    [safeInvoices, safePurchases, safeNotes, safeProducts, to, fy.start, safeAdjustments, safeDues, safeExpenses, safeDeposits, company.cashOpening, company.gstOpening],
+    () => balanceSheet(safeInvoices, safePurchases, safeNotes, safeProducts, to, `${fy.start}-04-01`, safeAdjustments, safeDues, safeExpenses, safeDeposits, { cash: company.cashOpening, gst: company.gstOpening }, purchaseReturns),
+    [safeInvoices, safePurchases, safeNotes, safeProducts, to, fy.start, safeAdjustments, safeDues, safeExpenses, safeDeposits, company.cashOpening, company.gstOpening, purchaseReturns],
   );
   const debtors = useMemo(() => debtorsOutstanding(safeInvoices, safeNotes, to, safeDues), [safeInvoices, safeNotes, to, safeDues]);
-  const creditors = useMemo(() => creditorsOutstanding(safePurchases, to, safeDues), [safePurchases, to, safeDues]);
+  const creditors = useMemo(() => creditorsOutstanding(safePurchases, to, safeDues, purchaseReturns), [safePurchases, to, safeDues, purchaseReturns]);
   const gst = useMemo(
-    () => gstComputation(safeInvoices, safePurchases, safeNotes, range, company.gstOpening || 0, safeExpenses),
-    [safeInvoices, safePurchases, safeNotes, from, to, company.gstOpening, safeExpenses],
+    () => gstComputation(safeInvoices, safePurchases, safeNotes, range, company.gstOpening || 0, safeExpenses, purchaseReturns),
+    [safeInvoices, safePurchases, safeNotes, from, to, company.gstOpening, safeExpenses, purchaseReturns],
   );
   const profits = useMemo(
     () => invoiceProfits(safeInvoices, safePurchases, safeNotes, safeProducts, range, safeAdjustments),

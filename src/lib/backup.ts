@@ -11,6 +11,7 @@ export type BooksSnapshot = {
   invoices: Invoice[];
   purchases: Purchase[];
   purchaseOrders: PurchaseOrder[];
+  purchaseReturns?: import("./types").PurchaseReturn[];
   quotes: Quote[];
   creditNotes: CreditNote[];
   payments: LedgerPayment[];

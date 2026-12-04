@@ -1,4 +1,5 @@
 import type { BooksSnapshot } from "@/lib/backup";
+import { purchaseSettlement } from "@/lib/accounts";
 import { invoiceTotals, round2 } from "@/lib/gst";
 import { invoiceNetDue } from "@/lib/returns";
 import { stockRegister } from "@/lib/registers";
@@ -10,6 +11,7 @@ const PREFIX_KEYS = [
   "purchaseOrderPrefix",
   "returnPrefix",
   "creditNotePrefix",
+  "purchaseReturnPrefix",
   "quotePrefix",
   "receiptPrefix",
   "paymentVoucherPrefix",
@@ -117,6 +119,10 @@ export function gstClosing(books: BooksSnapshot): number {
     if (purchase.status !== "posted") continue;
     input += invoiceTotals(purchase).tax;
   }
+  for (const item of books.purchaseReturns ?? []) {
+    if (item.status !== "issued") continue;
+    input -= invoiceTotals(item).tax;
+  }
   const paid = (books.expenses ?? []).filter((item) => item.category === "gstpay").reduce((sum, item) => sum + item.amount, 0);
   return round2((Number(books.company.gstOpening) || 0) + output - input - paid);
 }
@@ -136,6 +142,7 @@ export function freshFinancialYear(books: BooksSnapshot, target: string): BooksS
   company.nextPurchaseOrderNumber = 1;
   company.nextReturnNumber = 1;
   company.nextCreditNoteNumber = 1;
+  company.nextPurchaseReturnNumber = 1;
   company.nextQuoteNumber = 1;
   company.nextReceiptNumber = 1;
   company.nextPaymentVoucherNumber = 1;
@@ -166,7 +173,7 @@ export function freshFinancialYear(books: BooksSnapshot, target: string): BooksS
   }
   for (const purchase of books.purchases) {
     if (purchase.status !== "posted") continue;
-    const left = round2(Math.max(0, invoiceTotals(purchase).grand - (purchase.paidAmount || 0)));
+    const left = purchaseSettlement(purchase, books.purchaseReturns ?? []).outstanding;
     if (left > 0.009) {
       dues.push({
         id: crypto.randomUUID(),
@@ -181,7 +188,7 @@ export function freshFinancialYear(books: BooksSnapshot, target: string): BooksS
   }
 
   const closing = new Map(
-    stockRegister(books.products, books.purchases, books.invoices, books.creditNotes, undefined, undefined, books.adjustments ?? []).map((row) => [
+    stockRegister(books.products, books.purchases, books.invoices, books.creditNotes, undefined, undefined, books.adjustments ?? [], books.purchaseReturns ?? []).map((row) => [
       row.productId,
       row.closing,
     ]),
@@ -205,6 +212,7 @@ export function freshFinancialYear(books: BooksSnapshot, target: string): BooksS
     invoices: [],
     purchases: [],
     purchaseOrders: carryOrders,
+    purchaseReturns: [],
     quotes: [],
     creditNotes: [],
     payments: carryPayments,

@@ -53,6 +53,8 @@ export const BILLING_LOCKED_COMPANY = [
   "nextPurchaseOrderNumber",
   "returnPrefix",
   "creditNotePrefix",
+  "purchaseReturnPrefix",
+  "nextPurchaseReturnNumber",
   "quotePrefix",
   "receiptPrefix",
   "paymentVoucherPrefix",
@@ -65,6 +67,7 @@ export const BILLING_LOCKED_COMPANY = [
 const RESTRICTED = [
   "purchases",
   "purchaseOrders",
+  "purchaseReturns",
   "adjustments",
   "openingDues",
   "expenses",
