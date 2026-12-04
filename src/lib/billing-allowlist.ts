@@ -17,11 +17,19 @@ export const BILLING_NEXT_KEYS = [
   "nextReceiptNumber",
 ] as const;
 
+/**
+ * Every other company field is protected. A billing save that changes one is rejected.
+ * This includes identity, bank, opening balances, prefixes and financial year.
+ */
 export const BILLING_LOCKED_COMPANY = [
   "legalName",
   "tradeName",
   "gstin",
   "cin",
+  "drugLicense",
+  "drugLicense20",
+  "drugLicense21",
+  "drugLicenseValidUpto",
   "email",
   "phone",
   "addressLine1",
@@ -33,9 +41,22 @@ export const BILLING_LOCKED_COMPANY = [
   "bankBranch",
   "bankAccount",
   "bankIfsc",
-  "drugLicense20",
-  "drugLicense21",
-  "drugLicenseValidUpto",
+  "bankOpening",
+  "bankOpeningDate",
+  "cashOpening",
+  "gstOpening",
+  "invoicePrefix",
+  "financialYear",
+  "purchasePrefix",
+  "nextPurchaseNumber",
+  "purchaseOrderPrefix",
+  "nextPurchaseOrderNumber",
+  "returnPrefix",
+  "creditNotePrefix",
+  "quotePrefix",
+  "receiptPrefix",
+  "paymentVoucherPrefix",
+  "nextPaymentVoucherNumber",
   "terms",
   "signatory",
   "salesman",
@@ -59,6 +80,11 @@ function listOf(value: unknown): unknown[] {
 
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+function companyText(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
 /**
@@ -91,18 +117,15 @@ export function applyBillingAllowlist(
 
   const storedCompany = (base.company && typeof base.company === "object" ? base.company : {}) as Record<string, unknown>;
   const nextCompany = (incoming.company && typeof incoming.company === "object" ? incoming.company : {}) as Record<string, unknown>;
-  const company: Record<string, unknown> = { ...storedCompany, ...nextCompany };
-  for (const key of BILLING_LOCKED_COMPANY) {
-    if (String(storedCompany[key] ?? "") !== String(nextCompany[key] ?? "") && stored) {
-      return { ok: false, error: "Only a full-access user can change company details" };
-    }
-    if (stored) company[key] = storedCompany[key];
-  }
-  for (const key of Object.keys(storedCompany)) {
-    if (!(BILLING_NEXT_KEYS as readonly string[]).includes(key) && !(BILLING_LOCKED_COMPANY as readonly string[]).includes(key)) {
-      company[key] = storedCompany[key];
+  if (stored) {
+    for (const key of Object.keys(nextCompany)) {
+      if ((BILLING_NEXT_KEYS as readonly string[]).includes(key)) continue;
+      if (companyText(storedCompany[key]) !== companyText(nextCompany[key])) {
+        return { ok: false, error: `Only a full-access user can change ${key}` };
+      }
     }
   }
+  const company: Record<string, unknown> = { ...storedCompany };
   for (const key of BILLING_NEXT_KEYS) {
     company[key] = Math.max(Number(storedCompany[key]) || 0, Number(nextCompany[key]) || 0);
   }
