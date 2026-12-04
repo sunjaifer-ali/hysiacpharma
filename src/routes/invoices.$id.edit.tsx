@@ -21,6 +21,17 @@ function EditInvoicePage() {
     );
   }
 
+  if (invoice.status === "cancelled") {
+    return (
+      <AppShell>
+        <p className="text-muted-foreground">A cancelled invoice cannot be edited. Undo the cancel first.</p>
+        <Button asChild variant="outline" className="mt-4">
+          <Link to="/invoices/$id" params={{ id: invoice.id }}>Back</Link>
+        </Button>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell wide>
       <div className="mb-5">

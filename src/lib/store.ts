@@ -567,6 +567,9 @@ export const useBillingStore = create<BillingState>()(
         const party = state.parties.find((p) => p.id === draft.partyId);
         if (!party) throw new Error("Select a customer before saving.");
         const existing = draft.id ? state.invoices.find((i) => i.id === draft.id) : undefined;
+        if (existing?.status === "cancelled") {
+          throw new Error("A cancelled invoice cannot be edited. Undo the cancel first.");
+        }
         const issuing = as === "issued";
         let number = existing?.number ?? "";
         let nextNumber = state.company.nextNumber;
