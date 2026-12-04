@@ -102,10 +102,10 @@ function InvoiceDetailPage() {
               </Button>
             </>
           ) : null}
-          {invoice.status === "draft" ? (
+          {invoice.status !== "cancelled" ? (
             <Button asChild variant="secondary">
               <Link to="/invoices/$id/edit" params={{ id: invoice.id }}>
-                Edit draft
+                {invoice.status === "draft" ? "Edit draft" : "Edit"}
               </Link>
             </Button>
           ) : null}

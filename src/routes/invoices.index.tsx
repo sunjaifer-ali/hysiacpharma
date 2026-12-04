@@ -116,7 +116,7 @@ function InvoicesPage() {
                         <Link to="/invoices/$id" params={{ id: inv.id }} className="font-medium text-primary hover:underline">
                           {inv.number}
                         </Link>
-                        {inv.status === "draft" ? (
+                        {inv.status !== "cancelled" ? (
                           <Link to="/invoices/$id/edit" params={{ id: inv.id }} className="ml-2 text-xs text-primary hover:underline">
                             Edit
                           </Link>

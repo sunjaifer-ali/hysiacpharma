@@ -329,7 +329,7 @@ export function InvoiceEditor({ existing, quoteId }: { existing?: Invoice; quote
     try {
       const saved = saveInvoice(draft, as);
       if (quoteId) markQuoteOrdered(quoteId, saved.id);
-      toast.success(as === "issued" ? `Issued ${saved.number}` : "Draft saved");
+      toast.success(existing && existing.status !== "draft" ? `Updated ${saved.number}` : as === "issued" ? `Issued ${saved.number}` : "Draft saved");
       void navigate({
         to: as === "draft" ? "/invoices/$id/edit" : "/invoices/$id",
         params: { id: saved.id },
@@ -611,10 +611,12 @@ export function InvoiceEditor({ existing, quoteId }: { existing?: Invoice; quote
         <Button variant="outline" asChild>
           <Link to="/invoices">Cancel</Link>
         </Button>
-        <Button variant="secondary" onClick={() => persist("draft")}>
-          Save draft
-        </Button>
-        <Button onClick={() => persist("issued")}>Issue invoice</Button>
+        {existing && existing.status !== "draft" ? null : (
+          <Button variant="secondary" onClick={() => persist("draft")}>
+            Save draft
+          </Button>
+        )}
+        <Button onClick={() => persist("issued")}>{existing && existing.status !== "draft" ? "Save changes" : "Issue invoice"}</Button>
       </div>
     </div>
   );
