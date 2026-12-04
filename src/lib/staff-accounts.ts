@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
+import { applyBillingAllowlist } from "@/lib/billing-allowlist";
 import { getCookie, getRequest, setCookie } from "@tanstack/react-start/server";
 import { freshFinancialYear, inferYearId } from "@/lib/financial-year";
 import { getSql } from "@/lib/db";
@@ -422,29 +423,10 @@ export const booksSave = createServerFn({ method: "POST" })
       payload = mergeBooks(stored, parsed, me.role);
       merged = true;
     }
-    if (me.role !== "admin" && stored) {
-      const storedCompany = stored.company as Record<string, unknown> | undefined;
-      const nextCompany = payload.company as Record<string, unknown> | undefined;
-      if (storedCompany && nextCompany) {
-        const locked = [
-          "legalName", "tradeName", "gstin", "cin", "email", "phone",
-          "addressLine1", "addressLine2", "city", "pincode", "stateCode",
-          "bankName", "bankBranch", "bankAccount", "bankIfsc",
-          "drugLicense20", "drugLicense21", "drugLicenseValidUpto",
-          "terms", "signatory", "salesman",
-        ];
-        for (const key of locked) {
-          if (String(storedCompany[key] ?? "") !== String(nextCompany[key] ?? "")) {
-            return { ok: false, error: "Only a full-access user can change company details" };
-          }
-        }
-      }
-      const shrunk = (before: unknown, after: unknown) =>
-        Array.isArray(before) && Array.isArray(after) && after.length < before.length;
-      const keys = ["invoices", "purchases", "products", "parties", "quotes", "creditNotes", "payments", "purchaseOrders", "openingDues", "adjustments", "expenses", "deposits", "employees", "salaryPays"];
-      if (keys.some((key) => shrunk(stored[key], payload[key]))) {
-        return { ok: false, error: "Only a full-access user can delete records" };
-      }
+    if (me.role !== "admin") {
+      const guarded = applyBillingAllowlist(stored, payload);
+      if (!guarded.ok) return guarded;
+      payload = guarded.payload;
     }
     const json = JSON.stringify(payload);
     if (json.length > 4_000_000) return { ok: false, error: "Books are too large" };

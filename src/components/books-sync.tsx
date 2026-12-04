@@ -1,6 +1,9 @@
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { booksFingerprint, type BooksSnapshot } from "@/lib/backup";
 import { isDesktopApp } from "@/lib/desktop";
+import { saveStillCurrent } from "@/lib/billing-allowlist";
+import { setSaveStatus } from "@/lib/save-status";
 import { booksLoad, booksSave } from "@/lib/staff-accounts";
 import { useBillingStore, useHasHydrated } from "@/lib/store";
 
@@ -75,9 +78,14 @@ export function BooksSync() {
     let retryCount = 0;
 
     const report = (message: string, error?: unknown) => {
-      // Intentionally visible in browser devtools; never silently discard failed persistence.
       console.error(`[Hysiac books sync] ${message}`, error ?? "");
+      const text = error instanceof Error ? error.message : message;
+      setSaveStatus({ status: "failed", message: text, updatedAt: lastUpdated });
+      toast.error("Not saved. The books will try again.", { id: "books-save" });
     };
+
+    const markSaving = () => setSaveStatus({ status: "saving", message: "Saving…", updatedAt: lastUpdated });
+    const markSaved = (updatedAt: string | null) => setSaveStatus({ status: "saved", message: "Saved", updatedAt });
 
     const apply = (books: BooksSnapshot, updatedAt: string | null) => {
       applying = true;
@@ -92,8 +100,6 @@ export function BooksSync() {
       }
     };
 
-    let queueSave: (delay?: number) => void;
-
     const saveLatest = () => {
       saveChain = saveChain.then(async () => {
         if (stop || applying || !dirty) return;
@@ -105,6 +111,7 @@ export function BooksSync() {
           if (versionAtStart === changeVersion) dirty = false;
           return;
         }
+        markSaving();
         try {
           const result = await booksSave({
             data: { json: JSON.stringify(books), backup: mark !== lastEntry, baseUpdatedAt: lastUpdated ?? "" },
@@ -112,7 +119,6 @@ export function BooksSync() {
           if (stop) return;
           if (!result.ok) {
             report(`Save rejected by server: ${result.error}`);
-            // Keep dirty=true and retry with bounded backoff; never claim the save succeeded.
             dirty = true;
             retryCount += 1;
             queueSave(Math.min(1000 * 2 ** Math.min(retryCount, 5), 30000));
@@ -123,15 +129,25 @@ export function BooksSync() {
             const parsed = JSON.parse(result.merged) as BooksSnapshot;
             apply(parsed, result.updatedAt);
             dirty = versionAtStart !== changeVersion;
-            if (dirty) queueSave(0);
+            if (dirty) {
+              setSaveStatus({ status: "saving", message: "Saving…", updatedAt: result.updatedAt });
+              queueSave(0);
+            } else {
+              markSaved(result.updatedAt);
+            }
             return;
           }
           lastFp = fp;
           if (mark !== lastEntry) lastEntry = mark;
           lastUpdated = result.updatedAt;
-          // A change made while this request was in flight must remain dirty and be saved next.
-          dirty = versionAtStart !== changeVersion || booksFingerprint(snapshot()) !== fp;
-          if (dirty) queueSave(0);
+          const current = saveStillCurrent(versionAtStart, changeVersion, fp, booksFingerprint(snapshot()));
+          dirty = !current;
+          if (dirty) {
+            setSaveStatus({ status: "saving", message: "Saving…", updatedAt: result.updatedAt });
+            queueSave(0);
+          } else {
+            markSaved(result.updatedAt);
+          }
         } catch (error) {
           report("Save request failed", error);
           dirty = true;
@@ -141,7 +157,7 @@ export function BooksSync() {
       }).catch((error) => report("Unexpected save queue error", error));
     };
 
-    queueSave = (delay = 800) => {
+    const queueSave = (delay = 800) => {
       if (stop) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => saveLatest(), delay);
@@ -167,6 +183,7 @@ export function BooksSync() {
       if (applying) return;
       changeVersion += 1;
       dirty = true;
+      setSaveStatus({ status: "saving", message: "Saving…", updatedAt: lastUpdated });
       queueSave(800);
     });
 
@@ -251,7 +268,12 @@ export function BooksSync() {
       changeVersion += 1;
       queueSave(0);
     };
-    window.addEventListener("hysiac-restore-books", onRestore);
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onLeave);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", onPageHide);
@@ -263,6 +285,7 @@ export function BooksSync() {
       clearInterval(poll);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("hysiac-restore-books", onRestore);
+      window.removeEventListener("beforeunload", onLeave);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
     };

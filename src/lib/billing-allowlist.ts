@@ -1,0 +1,116 @@
+/** Collections a billing user may change. Everything else stays as stored. */
+export const BILLING_WRITABLE = [
+  "invoices",
+  "quotes",
+  "creditNotes",
+  "products",
+  "parties",
+  "payments",
+] as const;
+
+/** Counters a billing user may advance while creating a bill, quote, return or receipt. */
+export const BILLING_NEXT_KEYS = [
+  "nextNumber",
+  "nextQuoteNumber",
+  "nextReturnNumber",
+  "nextCreditNoteNumber",
+  "nextReceiptNumber",
+] as const;
+
+export const BILLING_LOCKED_COMPANY = [
+  "legalName",
+  "tradeName",
+  "gstin",
+  "cin",
+  "email",
+  "phone",
+  "addressLine1",
+  "addressLine2",
+  "city",
+  "pincode",
+  "stateCode",
+  "bankName",
+  "bankBranch",
+  "bankAccount",
+  "bankIfsc",
+  "drugLicense20",
+  "drugLicense21",
+  "drugLicenseValidUpto",
+  "terms",
+  "signatory",
+  "salesman",
+] as const;
+
+const RESTRICTED = [
+  "purchases",
+  "purchaseOrders",
+  "adjustments",
+  "openingDues",
+  "expenses",
+  "deposits",
+  "employees",
+  "salaryPays",
+  "bin",
+];
+
+function listOf(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+/**
+ * Keep a billing user's save inside the allowlist.
+ * Allowed lists may grow or be edited. They may not shrink.
+ * Restricted lists and company details are copied from the stored books.
+ */
+export function applyBillingAllowlist(
+  stored: Record<string, unknown> | null,
+  incoming: Record<string, unknown>,
+): { ok: true; payload: Record<string, unknown> } | { ok: false; error: string } {
+  const base = stored ?? {};
+  const payload: Record<string, unknown> = { ...base, ...incoming };
+
+  for (const key of RESTRICTED) {
+    if (!sameJson(listOf(incoming[key]), listOf(base[key]))) {
+      return { ok: false, error: "A billing account cannot change purchases, bank, expenses or staff" };
+    }
+    payload[key] = listOf(base[key]);
+  }
+
+  for (const key of BILLING_WRITABLE) {
+    const before = listOf(base[key]);
+    const after = listOf(incoming[key]);
+    if (after.length < before.length) {
+      return { ok: false, error: "Only a full-access user can delete records" };
+    }
+    payload[key] = after;
+  }
+
+  const storedCompany = (base.company && typeof base.company === "object" ? base.company : {}) as Record<string, unknown>;
+  const nextCompany = (incoming.company && typeof incoming.company === "object" ? incoming.company : {}) as Record<string, unknown>;
+  const company: Record<string, unknown> = { ...storedCompany, ...nextCompany };
+  for (const key of BILLING_LOCKED_COMPANY) {
+    if (String(storedCompany[key] ?? "") !== String(nextCompany[key] ?? "") && stored) {
+      return { ok: false, error: "Only a full-access user can change company details" };
+    }
+    if (stored) company[key] = storedCompany[key];
+  }
+  for (const key of Object.keys(storedCompany)) {
+    if (!(BILLING_NEXT_KEYS as readonly string[]).includes(key) && !(BILLING_LOCKED_COMPANY as readonly string[]).includes(key)) {
+      company[key] = storedCompany[key];
+    }
+  }
+  for (const key of BILLING_NEXT_KEYS) {
+    company[key] = Math.max(Number(storedCompany[key]) || 0, Number(nextCompany[key]) || 0);
+  }
+  payload.company = company;
+  return { ok: true, payload };
+}
+
+/** A later local change must stay dirty even if an older save response arrives. */
+export function saveStillCurrent(versionAtStart: number, changeVersion: number, savedFingerprint: string, currentFingerprint: string): boolean {
+  return versionAtStart === changeVersion && savedFingerprint === currentFingerprint;
+}
